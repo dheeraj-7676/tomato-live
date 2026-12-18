@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tomato Live · Test Console</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root { --red:#e23744; --bg:#f7f7f8; --line:#e4e4e7; --muted:#6b7280; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; color: #111; background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  header a { color: #444; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; background: #eee; }
+  .badge.ok { background: #dcfce7; color: #166534; } .badge.bad { background: #fee2e2; color: #991b1b; } .badge.warn { background: #fef3c7; color: #92400e; }
+  main { flex: 1; display: grid; grid-template-columns: 460px 1fr; min-height: 0; }
+  #left { display: flex; flex-direction: column; border-right: 1px solid var(--line); background: #fff; min-height: 0; }
+  nav { display: flex; border-bottom: 1px solid var(--line); }
+  nav button { flex: 1; border: 0; background: none; padding: 10px 4px; cursor: pointer; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; }
+  nav button.active { color: var(--red); border-bottom-color: var(--red); }
+  .tab { display: none; padding: 14px 16px; overflow: auto; flex: 1; }
+  .tab.active { display: block; }
+  #right { display: grid; grid-template-rows: 1fr 230px; min-height: 0; }
+  #map { min-height: 0; }
+  #log { background: #0f172a; color: #e2e8f0; font: 12px/1.5 ui-monospace, Menlo, monospace; overflow: auto; padding: 8px 12px; }
+  #log .e { color: #fca5a5; } #log .s { color: #86efac; } #log .v { color: #93c5fd; } #log .m { color: #94a3b8; }
+  h3 { margin: 16px 0 8px; font-size: 14px; } h3:first-child { margin-top: 0; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+  input, select, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; }
+  .row { display: flex; gap: 8px; align-items: end; } .row > * { flex: 1; }
+  button.b { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; }
+  button.b:hover { background: #f4f4f5; }
+  button.p { background: var(--red); border-color: var(--red); color: #fff; } button.p:hover { background: #c92c38; }
+  button.sm { padding: 3px 8px; font-size: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0; background: #fff; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; letter-spacing: .02em; background: #e5e7eb; }
+  .PLACED { background:#e0e7ff; color:#3730a3 } .ACCEPTED { background:#fef3c7; color:#92400e } .READY { background:#ffedd5; color:#9a3412 }
+  .PICKED_UP { background:#dbeafe; color:#1e40af } .DELIVERED { background:#dcfce7; color:#166534 } .CANCELLED { background:#fee2e2; color:#991b1b }
+  .list .item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #f1f1f1; }
+  .list .item:last-child { border-bottom: 0; }
+  .big { font-size: 22px; font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .help { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .help ol { margin: 4px 0 0 18px; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; } td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid #f1f1f1; }
+  .answer { white-space: pre-wrap; }
+  .sw { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; } .sw input { width: auto; }
+  code { background: #f4f4f5; padding: 0 4px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍅 Tomato Live · Test Console</h1>
+  <span id="health" class="badge">checking…</span>
+  <span id="fleetBadge" class="badge">fleet off</span>
+  <span style="flex:1"></span>
+  <a href="/docs" target="_blank">API docs</a>
+  <a href="/track.html" target="_blank">Customer tracking page</a>
+</header>
+<main>
+  <section id="left">
+    <nav>
+      <button data-tab="setup" class="active">1 · Setup</button>
+      <button data-tab="customer">2 · Customer</button>
+      <button data-tab="restaurant">3 · Restaurant</button>
+      <button data-tab="rider">4 · Rider</button>
+      <button data-tab="admin">5 · Admin</button>
+    </nav>
+
+    <!-- SETUP -->
+    <div class="tab active" id="tab-setup">
+      <div class="help">
+        <b>How to test the whole flow</b>
+        <ol>
+          <li><b>Setup</b>: create a demo world (riders, restaurants, customers).</li>
+          <li><b>Customer</b>: place an order, then pay (signed webhook) → order becomes ACCEPTED.</li>
+          <li><b>Restaurant</b>: mark the order READY → the dispatch worker offers it to the nearest rider.</li>
+          <li><b>Rider</b>: accept the offer within 30 s (or turn on auto-accept). With auto-drive on, the rider drives to the restaurant and the customer.</li>
+          <li><b>Customer</b>: watch the rider move live on the map with ETA; ask the AI support “where is my order?”.</li>
+          <li><b>Admin</b>: live stats, integrity check (no double assignment), delay reasons, rider map.</li>
+        </ol>
+      </div>
+
+      <h3>Demo world</h3>
+      <div class="row">
+        <div><label>Riders</label><input id="nRiders" type="number" value="6" min="1" max="200" /></div>
+        <div><label>Restaurants</label><input id="nRest" type="number" value="3" min="1" max="50" /></div>
+        <div><label>Customers</label><input id="nCust" type="number" value="3" min="1" max="50" /></div>
+        <div><label>Capacity</label><input id="nCap" type="number" value="2" min="1" max="5" /></div>
+      </div>
+      <div class="row">
+        <div><label>Near lat</label><input id="nearLat" value="12.9716" /></div>
+        <div><label>Near lng</label><input id="nearLng" value="77.5946" /></div>
+      </div>
+      <p><button class="b p" id="btnWorld">Create demo world</button> <button class="b" id="btnReset">Forget saved world</button></p>
+      <div id="worldInfo" class="muted"></div>
+
+      <h3>Rider fleet simulator <span class="muted">(runs in this browser tab)</span></h3>
+      <div class="muted">Riders go offline after 60 s without a location ping. Keep this on so dispatch can find them.</div>
+      <div class="sw"><input type="checkbox" id="fleetOnline" checked /><label for="fleetOnline" style="margin:0;color:#111">Keep all riders online (ping every 3 s)</label></div>
+      <div class="sw"><input type="checkbox" id="fleetDrive" checked /><label for="fleetDrive" style="margin:0;color:#111">Auto-drive riders to pickup / drop-off and mark PICKED_UP / DELIVERED</label></div>
+      <div class="sw"><input type="checkbox" id="fleetAccept" /><label for="fleetAccept" style="margin:0;color:#111">Auto-accept offers (otherwise accept them in the Rider tab)</label></div>
+      <div class="row"><div><label>Simulated speed (km/h)</label><input id="fleetSpeed" type="number" value="60" min="5" max="300" /></div><div></div></div>
+
+      <h3>Admin login</h3>
+      <div class="row">
+        <div><label>Email</label><input id="admEmail" value="admin@tomato.local" /></div>
+        <div><label>Password</label><input id="admPass" type="password" value="admin123" /></div>
+      </div>
+      <p><button class="b" id="btnAdmin">Log in as admin</button> <span id="admState" class="muted"></span></p>
+    </div>
+
+    <!-- CUSTOMER -->
+    <div class="tab" id="tab-customer">
+      <div class="row">
+        <div><label>Customer</label><select id="custSel"></select></div>
+        <div><label>Restaurant</label><select id="custRest"></select></div>
+      </div>
+      <h3>New order</h3>
+      <div id="items"></div>
+      <p><button class="b sm" id="addItem">+ item</button></p>
+      <p>
+        <button class="b p" id="btnOrder">Place order</button>
+        <button class="b" id="btnOrderAgain" title="Re-sends the last request with the same Idempotency-Key">Re-send same request (idempotency test)</button>
+      </p>
+      <div id="orderMsg" class="muted"></div>
+
+      <h3>Current order</h3>
+      <div id="orderCard" class="card muted">No order selected. Place one or pick from “My orders”.</div>
+      <div id="orderBtns" style="display:none">
+        <button class="b p" id="btnPay">Pay (signed webhook)</button>
+        <button class="b" id="btnReplay" disabled>Replay last webhook</button>
+        <button class="b" id="btnForged">Send forged webhook</button>
+        <button class="b" id="btnCancel">Cancel order</button>
+      </div>
+
+      <h3>AI support</h3>
+      <div class="row"><div><input id="supQ" placeholder="Ask about the current order…" value="Where is my order?" /></div><div style="flex:0"><button class="b" id="btnAsk">Ask</button></div></div>
+      <p><button class="b sm" data-q="Where is my order?">Where is my order?</button> <button class="b sm" data-q="Why is it late?">Why is it late?</button></p>
+      <div id="supA" class="card muted">—</div>
+
+      <h3>My orders</h3>
+      <div id="custOrders" class="list"></div>
+    </div>
+
+    <!-- RESTAURANT -->
+    <div class="tab" id="tab-restaurant">
+      <label>Restaurant</label><select id="restSel"></select>
+      <h3>Orders <span class="muted">(refreshes every 3 s)</span></h3>
+      <div id="restOrders" class="list"></div>
+    </div>
+
+    <!-- RIDER -->
+    <div class="tab" id="tab-rider">
+      <label>Rider</label><select id="riderSel"></select>
+      <div class="sw"><input type="checkbox" id="riderSilent" /><label for="riderSilent" style="margin:0;color:#111">Make this rider silent (stop pings → offline after 60 s)</label></div>
+      <div id="riderCard" class="card muted">—</div>
+      <h3>Offers <span class="muted">(30 s to accept)</span></h3>
+      <div id="riderOffers" class="list"></div>
+      <h3>Active orders</h3>
+      <div id="riderActive" class="list"></div>
+    </div>
+
+    <!-- ADMIN -->
+    <div class="tab" id="tab-admin">
+      <div id="admNeed" class="help">Log in as admin on the Setup tab first.</div>
+      <h3>Integrity <span class="muted">(must be all zeros)</span></h3>
+      <div id="integrity" class="card">—</div>
+      <h3>Live stats</h3>
+      <div id="stats" class="card">—</div>
+      <h3>Delayed / at-risk orders <span class="muted">(classified)</span></h3>
+      <div id="delays" class="card">—</div>
+      <div class="sw"><input type="checkbox" id="mapAll" checked /><label for="mapAll" style="margin:0;color:#111">Show all online riders on the map (from the Redis GEO store)</label></div>
+    </div>
+  </section>
+
+  <section id="right">
+    <div id="map"></div>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ---------------------------------------------------------------- state
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const S = Object.assign({ world: null, admin: null, orderId: null, pos: {}, silent: {}, lastReq: null, lastWebhook: null }, JSON.parse(localStorage.getItem("tomato-console") || "{}"));
+const save = () => localStorage.setItem("tomato-console", JSON.stringify({ world: S.world, admin: S.admin, orderId: S.orderId, pos: S.pos }));
+const label = (kind, id) => {
+  const list = S.world?.[kind] || [];
+  const i = list.findIndex((x) => x.id === id);
+  return i < 0 ? (id ? id.slice(0, 8) : "—") : { riders: "Rider", restaurants: "Restaurant", customers: "Customer" }[kind] + " " + (i + 1);
+};
+/** Replace a list's HTML only when it changed, so buttons aren't swapped out under the cursor every refresh. */
+function render(el, html, bind) {
+  if (el._html === html) return;
+  el._html = html;
+  el.innerHTML = html;
+  if (bind) bind(el);
+}
+const tokenOf = (kind, id) => (S.world?.[kind] || []).find((x) => x.id === id)?.token;
+
+// ---------------------------------------------------------------- log + api
+function log(text, cls = "m") {
+  const el = $("log");
+  const line = document.createElement("div");
+  line.className = cls;
+  line.textContent = `${new Date().toLocaleTimeString()}  ${text}`;
+  el.prepend(line);
+  while (el.childNodes.length > 300) el.lastChild.remove();
+}
+async function api(method, path, token, body, headers = {}, quiet = false) {
+  const res = await fetch(path, {
+    method,
+    headers: { "content-type": "application/json", "ngrok-skip-browser-warning": "1", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!quiet || res.status >= 400) {
+    const err = data?.error ? `  ${data.error.code}: ${data.error.message}` : "";
+    log(`${method} ${path.split("?")[0]} → ${res.status}${err}`, res.status >= 400 ? "e" : "s");
+  }
+  return { status: res.status, data };
+}
+
+// ---------------------------------------------------------------- map
+let map = null, layers = {};
+if (window.L) {
+  map = L.map("map").setView([12.9716, 77.5946], 13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  layers = { places: L.layerGroup().addTo(map), riders: L.layerGroup().addTo(map), order: L.layerGroup().addTo(map) };
+} else {
+  $("map").innerHTML = "<div style='padding:20px' class='muted'>Map library could not load (no internet?). Everything else works.</div>";
+}
+const dot = (lat, lng, color, r, tip) => L.circleMarker([lat, lng], { radius: r, color, weight: 2, fillColor: color, fillOpacity: 0.85 }).bindTooltip(tip);
+function drawPlaces() {
+  if (!map || !S.world) return;
+  layers.places.clearLayers();
+  S.world.restaurants.forEach((r, i) => r.location && dot(r.location.lat, r.location.lng, "#7c2d12", 8, `Restaurant ${i + 1}`).addTo(layers.places));
+  S.world.customers.forEach((c, i) => c.location && dot(c.location.lat, c.location.lng, "#2563eb", 6, `Customer ${i + 1}`).addTo(layers.places));
+}
+function drawRiders(list) {
+  if (!map) return;
+  layers.riders.clearLayers();
+  for (const r of list) {
+    const color = r.load == null ? "#16a34a" : r.load === 0 ? "#16a34a" : r.load >= (r.capacity || 2) ? "#dc2626" : "#f59e0b";
+    dot(r.lat, r.lng, color, 7, `${label("riders", r.id)}${r.load != null ? ` · load ${r.load}/${r.capacity}` : ""}`).addTo(layers.riders);
+  }
+}
+
+// ---------------------------------------------------------------- tabs
+let tab = "setup";
+document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
+  tab = b.dataset.tab;
+  refreshTab();
+}));
+
+// ---------------------------------------------------------------- health
+async function health() {
+  try {
+    const r = await fetch("/health", { headers: { "ngrok-skip-browser-warning": "1" } }).then((x) => x.json());
+    $("health").className = "badge " + (r.status === "ok" ? "ok" : "warn");
+    $("health").textContent = `API ${r.status} · postgres ${r.postgres} · redis ${r.redis}${r.eval_hooks ? "" : " · eval hooks OFF"}`;
+  } catch { $("health").className = "badge bad"; $("health").textContent = "API unreachable"; }
+}
+
+// ---------------------------------------------------------------- setup
+function fillSelects() {
+  const w = S.world;
+  const opts = (kind) => (w?.[kind] || []).map((x, i) => `<option value="${x.id}">${label(kind, x.id)}</option>`).join("");
+  for (const [id, kind] of [["custSel", "customers"], ["custRest", "restaurants"], ["restSel", "restaurants"], ["riderSel", "riders"]]) {
+    const cur = $(id).value;
+    $(id).innerHTML = opts(kind);
+    if (cur) $(id).value = cur;
+  }
+  $("worldInfo").textContent = w ? `${w.riders.length} riders · ${w.restaurants.length} restaurants · ${w.customers.length} customers (saved in this browser)` : "No demo world yet.";
+}
+$("btnWorld").onclick = async () => {
+  const body = { riders: +$("nRiders").value, restaurants: +$("nRest").value, customers: +$("nCust").value, rider_capacity: +$("nCap").value, near: { lat: +$("nearLat").value, lng: +$("nearLng").value } };
+  const r = await api("POST", "/api/eval/actors", null, body);
+  if (r.status !== 201) return;
+  S.world = r.data; S.pos = {}; S.orderId = null;
+  for (const x of S.world.riders) S.pos[x.id] = x.location;
+  save(); fillSelects(); drawPlaces();
+  if (map) map.setView([body.near.lat, body.near.lng], 13);
+  log(`demo world created: ${S.world.riders.length} riders online`, "v");
+  if (!S.admin) $("btnAdmin").click();
+};
+$("btnReset").onclick = () => { S.world = null; S.orderId = null; S.pos = {}; save(); fillSelects(); layers.places?.clearLayers(); layers.order?.clearLayers(); log("forgot saved world"); };
+$("btnAdmin").onclick = async () => {
+  const r = await api("POST", "/api/auth/login", null, { email: $("admEmail").value, password: $("admPass").value });
+  if (r.status === 200) { S.admin = r.data.token; save(); }
+  admState();
+};
+const admState = () => { $("admState").textContent = S.admin ? "logged in ✓" : ""; $("admNeed").style.display = S.admin ? "none" : "block"; };
+
+// ---------------------------------------------------------------- fleet simulator
+const stepTo = (a, b, m) => {
+  const R = 6371000, rad = Math.PI / 180;
+  const d = 2 * R * Math.asin(Math.sqrt(Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2));
+  if (d <= m) return { p: { ...b }, d };
+  return { p: { lat: a.lat + ((b.lat - a.lat) * m) / d, lng: a.lng + ((b.lng - a.lng) * m) / d }, d };
+};
+const FLEET_MS = 3000;
+const offerCount = {};
+let lastOfferRider = null;
+/** Mark riders that hold an offer in the rider picker, and jump to a newly offered rider. */
+function markOffers() {
+  const sel = $("riderSel");
+  for (const o of sel.options) o.textContent = label("riders", o.value) + (offerCount[o.value] ? "  ● offer waiting" : "");
+  const withOffer = Object.keys(offerCount).find((id) => offerCount[id]);
+  if (withOffer && withOffer !== lastOfferRider) {
+    lastOfferRider = withOffer;
+    sel.value = withOffer;
+    $("riderSilent").checked = !!S.silent[withOffer];
+    log(`${label("riders", withOffer)} received an offer: open the Rider tab to accept it (30 s)`, "v");
+    if (tab === "rider") refreshRider();
+  }
+  if (!withOffer) lastOfferRider = null;
+}
+let fleetBusy = false;
+async function fleetTick() {
+  const w = S.world;
+  if (!w || !$("fleetOnline").checked || fleetBusy) { $("fleetBadge").textContent = "fleet off"; $("fleetBadge").className = "badge"; return; }
+  fleetBusy = true;
+  const stepM = (+$("fleetSpeed").value / 3.6) * (FLEET_MS / 1000);
+  try {
+    await Promise.all(w.riders.map(async (r) => {
+      if (S.silent[r.id]) return;
+      let pos = S.pos[r.id] || r.location;
+      if ($("fleetDrive").checked) {
+        const st = await api("GET", `/api/riders/${r.id}`, r.token, undefined, {}, true);
+        const act = st.data?.active_orders || [];
+        const next = act.find((o) => o.status === "READY") || act.find((o) => o.status === "PICKED_UP");
+        if (next) {
+          const target = next.status === "READY" ? next.pickup : next.dropoff;
+          const mv = stepTo(pos, target, stepM);
+          pos = mv.p;
+          if (mv.d <= stepM + 1) {
+            const to = next.status === "READY" ? "PICKED_UP" : "DELIVERED";
+            await api("POST", `/api/riders/${r.id}/location`, r.token, pos, {}, true);
+            await api("POST", `/api/orders/${next.id}/status`, r.token, { status: to });
+          }
+        }
+      }
+      S.pos[r.id] = pos;
+      await api("POST", `/api/riders/${r.id}/location`, r.token, { lat: pos.lat, lng: pos.lng, speed_kmh: +$("fleetSpeed").value }, {}, true);
+      const of = await api("GET", `/api/riders/${r.id}/offers`, r.token, undefined, {}, true);
+      const offers = of.data?.offers || [];
+      if ($("fleetAccept").checked) for (const f of offers) await api("POST", `/api/riders/${r.id}/offers/${f.offer_id}/accept`, r.token);
+      else offerCount[r.id] = offers.length;
+    }));
+    save();
+    markOffers();
+    $("fleetBadge").className = "badge ok";
+    $("fleetBadge").textContent = `fleet: ${w.riders.length - Object.values(S.silent).filter(Boolean).length} riders pinging`;
+    if (!(S.admin && $("mapAll").checked)) drawRiders(w.riders.filter((r) => !S.silent[r.id]).map((r) => ({ id: r.id, ...S.pos[r.id] })));
+  } finally { fleetBusy = false; }
+}
+
+// ---------------------------------------------------------------- customer
+const itemRow = (name = "", qty = 1, price = 150) => {
+  const d = document.createElement("div");
+  d.className = "row item-row";
+  d.innerHTML = `<div><input placeholder="Item" value="${esc(name)}"></div><div style="flex:0 0 70px"><input type="number" min="1" value="${qty}"></div><div style="flex:0 0 90px"><input type="number" min="0" value="${price}"></div><div style="flex:0 0 32px"><button class="b sm">✕</button></div>`;
+  d.querySelector("button").onclick = () => d.remove();
+  $("items").appendChild(d);
+};
+itemRow("Chicken Biryani", 1, 280); itemRow("Gulab Jamun", 2, 60);
+$("addItem").onclick = () => itemRow();
+$("btnOrder").onclick = async () => {
+  const cust = $("custSel").value;
+  const items = [...document.querySelectorAll(".item-row")].map((d) => { const [n, q, p] = d.querySelectorAll("input"); return { name: n.value, quantity: +q.value, unit_price: +p.value }; });
+  S.lastReq = { token: tokenOf("customers", cust), key: crypto.randomUUID(), body: { restaurant_id: $("custRest").value, items } };
+  await sendOrder();
+};
+$("btnOrderAgain").onclick = () => S.lastReq ? sendOrder() : log("place an order first", "e");
+async function sendOrder() {
+  const q = S.lastReq;
+  const r = await api("POST", "/api/orders", q.token, q.body, { "Idempotency-Key": q.key });
+  if (r.status === 201) {
+    $("orderMsg").innerHTML = `Idempotency-Key <code>${q.key.slice(0, 8)}…</code> → order <code>${r.data.id.slice(0, 8)}</code>${r.data.idempotent_replay ? " <b>(replay: same order returned, nothing new created)</b>" : " (new)"}`;
+    selectOrder(r.data.id);
+  } else $("orderMsg").textContent = r.data?.error?.message || "failed";
+}
+let es = null, order = null, riderOnMap = null;
+function selectOrder(id) {
+  S.orderId = id; save();
+  if (es) es.close();
+  const cust = $("custSel").value;
+  es = new EventSource(`/api/orders/${id}/track?token=${encodeURIComponent(tokenOf("customers", cust))}`);
+  log(`SSE connected: /api/orders/${id.slice(0, 8)}…/track`, "v");
+  const onEv = (type) => (m) => {
+    const d = JSON.parse(m.data);
+    if (type === "snapshot") { order = d.order; drawOrder(); }
+    if (order) {
+      if (d.status) order.status = d.status;
+      if (d.eta) order.eta = d.eta;
+      if (d.rider_id) order.rider_id = d.rider_id;
+      if (d.payment_status) order.payment_status = d.payment_status;
+      if (type === "location") order.rider_location = { lat: d.lat, lng: d.lng };
+    }
+    renderOrder();
+    if (type === "location") moveTrackedRider(d.lat, d.lng);
+    const eta = d.eta?.eta_seconds != null ? ` · ETA ${Math.round(d.eta.eta_seconds / 60)} min` : "";
+    log(`SSE ${type}${d.status ? " " + d.status : ""}${d.state ? " " + d.state : ""}${eta}`, "v");
+  };
+  for (const t of ["snapshot", "status", "dispatch", "rider_assigned", "location", "payment", "notice"]) es.addEventListener(t, onEv(t));
+  es.onerror = () => log("SSE connection interrupted, retrying…", "e");
+}
+function drawOrder() {
+  if (!map || !order) return;
+  layers.order.clearLayers(); riderOnMap = null;
+  L.polyline([[order.pickup.lat, order.pickup.lng], [order.dropoff.lat, order.dropoff.lng]], { color: "#e23744", dashArray: "6 6", weight: 2 }).addTo(layers.order);
+  L.marker([order.pickup.lat, order.pickup.lng]).bindTooltip("pickup").addTo(layers.order);
+  L.marker([order.dropoff.lat, order.dropoff.lng]).bindTooltip("drop-off").addTo(layers.order);
+  if (order.rider_location) moveTrackedRider(order.rider_location.lat, order.rider_location.lng);
+  map.fitBounds([[order.pickup.lat, order.pickup.lng], [order.dropoff.lat, order.dropoff.lng]], { padding: [80, 80] });
+}
+function moveTrackedRider(lat, lng) {
+  if (!map) return;
+  if (!riderOnMap) riderOnMap = L.circleMarker([lat, lng], { radius: 11, color: "#e23744", weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip("your rider", { permanent: true, direction: "top" }).addTo(layers.order);
+  else riderOnMap.setLatLng([lat, lng]);
+}
+function renderOrder() {
+  if (!order) return;
+  const e = order.eta || {};
+  $("orderCard").className = "card";
+  $("orderCard").innerHTML = `
+    <div class="row" style="align-items:center"><div class="big"><span class="chip ${order.status}" style="font-size:14px">${order.status}</span></div>
+    <div style="text-align:right">${e.eta_seconds != null ? `<div class="big">${Math.max(0, Math.round(e.eta_seconds / 60))} min</div><div class="muted">${esc((e.phase || "").replaceAll("_", " "))}</div>` : ""}</div></div>
+    <div class="grid2" style="margin-top:8px">
+      <div class="muted">Order</div><div><code>${order.id.slice(0, 8)}</code></div>
+      <div class="muted">Total</div><div>₹${order.total}</div>
+      <div class="muted">Payment</div><div>${esc(order.payment_status)}</div>
+      <div class="muted">Rider</div><div>${order.rider_id ? label("riders", order.rider_id) : "not assigned yet"}</div>
+      <div class="muted">Distance left</div><div>${e.distance_remaining_m != null ? (e.distance_remaining_m / 1000).toFixed(1) + " km" : "—"}</div>
+    </div>`;
+  $("orderBtns").style.display = "block";
+}
+const custToken = () => tokenOf("customers", $("custSel").value);
+$("btnPay").onclick = async () => {
+  if (!S.orderId) return;
+  const r = await api("POST", "/api/payments/mock/checkout", custToken(), { order_id: S.orderId });
+  if (r.data?.sent) { S.lastWebhook = r.data.sent; $("btnReplay").disabled = false; }
+};
+$("btnReplay").onclick = async () => {
+  if (!S.lastWebhook) return;
+  log("replaying the exact same signed webhook (same event id)…", "v");
+  await api("POST", "/api/payments/webhook", null, S.lastWebhook.body, { "X-Signature": S.lastWebhook.signature });
+};
+$("btnForged").onclick = async () => {
+  if (!S.orderId) return;
+  const t = Math.floor(Date.now() / 1000);
+  log("sending a webhook signed with the wrong secret…", "v");
+  await api("POST", "/api/payments/webhook", null, JSON.stringify({ id: "evt_forged_" + t, type: "payment.succeeded", data: { order_id: S.orderId, amount: order?.total ?? 0 } }), { "X-Signature": `t=${t},v1=${"0".repeat(64)}` });
+};
+$("btnCancel").onclick = async () => S.orderId && api("POST", `/api/orders/${S.orderId}/status`, custToken(), { status: "CANCELLED", reason: "cancelled from console" });
+async function ask(q) {
+  $("supA").className = "card muted"; $("supA").textContent = "thinking…";
+  const r = await api("POST", "/api/support/ask", custToken(), { question: q, order_id: S.orderId || undefined });
+  if (r.status !== 200) { $("supA").textContent = r.data?.error?.message || "failed"; return; }
+  $("supA").className = "card";
+  $("supA").innerHTML = `<div class="answer">${esc(r.data.answer)}</div>
+    <div class="muted" style="margin-top:6px">engine: <code>${esc(r.data.engine)}</code> · tools: ${r.data.tool_calls.map((t) => `<code>${esc(t.name)}</code>`).join(" ")} · grounding: ${esc(r.data.grounding_check)}</div>`;
+}
+$("btnAsk").onclick = () => ask($("supQ").value);
+document.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { $("supQ").value = b.dataset.q; ask(b.dataset.q); }));
+async function refreshCustomer() {
+  const t = custToken();
+  if (!t) return;
+  const r = await api("GET", "/api/orders?limit=20", t, undefined, {}, true);
+  render($("custOrders"), (r.data?.orders || []).map((o) => `<div class="item"><div><span class="chip ${o.status}">${o.status}</span> <code>${o.id.slice(0, 8)}</code> · ₹${o.total} · ${label("restaurants", o.restaurant_id)}</div><button class="b sm" data-o="${o.id}">${o.id === S.orderId ? "tracking" : "track"}</button></div>`).join("") || "<div class='muted'>No orders yet.</div>",
+    (el) => el.querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => { selectOrder(b.dataset.o); refreshCustomer(); })));
+}
+
+// ---------------------------------------------------------------- restaurant
+async function refreshRestaurant() {
+  const id = $("restSel").value, t = tokenOf("restaurants", id);
+  if (!t) return;
+  const r = await api("GET", "/api/orders?limit=30", t, undefined, {}, true);
+  const next = { PLACED: [["ACCEPTED", "Accept"], ["CANCELLED", "Reject"]], ACCEPTED: [["READY", "Mark READY"], ["CANCELLED", "Cancel"]], READY: [["CANCELLED", "Cancel"]] };
+  render($("restOrders"), (r.data?.orders || []).map((o) => `<div class="item"><div><span class="chip ${o.status}">${o.status}</span> <code>${o.id.slice(0, 8)}</code> · ₹${o.total} · pay ${o.payment_status}${o.rider_id ? " · " + label("riders", o.rider_id) : ""}<div class="muted">${o.items.map((i) => `${i.quantity}× ${esc(i.name)}`).join(", ")}</div></div><div>${(next[o.status] || []).map(([s, l]) => `<button class="b sm ${s === "READY" ? "p" : ""}" data-o="${o.id}" data-s="${s}">${l}</button>`).join(" ")}</div></div>`).join("") || "<div class='muted'>No orders for this restaurant yet.</div>",
+    (el) => el.querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => { b.disabled = true; await api("POST", `/api/orders/${b.dataset.o}/status`, t, { status: b.dataset.s }); refreshRestaurant(); })));
+}
+
+// ---------------------------------------------------------------- rider
+$("riderSel").onchange = () => { $("riderSilent").checked = !!S.silent[$("riderSel").value]; refreshRider(); };
+$("riderSilent").onchange = () => { S.silent[$("riderSel").value] = $("riderSilent").checked; log(`${label("riders", $("riderSel").value)} ${$("riderSilent").checked ? "stopped pinging (offline after 60 s)" : "pinging again"}`, "v"); };
+async function refreshRider() {
+  const id = $("riderSel").value, t = tokenOf("riders", id);
+  if (!t) return;
+  const [st, of] = await Promise.all([api("GET", `/api/riders/${id}`, t, undefined, {}, true), api("GET", `/api/riders/${id}/offers`, t, undefined, {}, true)]);
+  const d = st.data || {};
+  $("riderCard").className = "card";
+  render($("riderCard"), `<div class="grid2">
+    <div class="muted">Status</div><div><span class="badge ${d.online ? "ok" : "bad"}">${d.online ? "online" : "offline"}</span></div>
+    <div class="muted">Load</div><div>${d.active_load ?? "?"} / ${d.capacity ?? "?"}</div>
+    <div class="muted">Location</div><div>${d.location ? `${d.location.lat.toFixed(5)}, ${d.location.lng.toFixed(5)}` : "—"}</div>
+    <div class="muted">Last ping</div><div>${d.location ? Math.round((Date.now() - new Date(d.location.updated_at)) / 1000) + " s ago" : "—"}</div></div>`);
+  const offers = of.data?.offers || [];
+  render($("riderOffers"), offers.map((f) => `<div class="item"><div>Order <code>${f.order_id.slice(0, 8)}</code> · ${(f.distance_m / 1000).toFixed(1)} km${f.is_batch ? " · <b>batch</b>" : ""}${f.surge_multiplier > 1 ? ` · surge ×${f.surge_multiplier}` : ""}<div class="muted">expires in <span data-exp="${f.offer_id}"></span>s</div></div><div><button class="b sm p" data-acc="${f.offer_id}">Accept</button> <button class="b sm" data-rej="${f.offer_id}">Reject</button></div></div>`).join("") || "<div class='muted'>No offers right now.</div>",
+    (el) => {
+      el.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = async () => { b.disabled = true; await api("POST", `/api/riders/${id}/offers/${b.dataset.acc}/accept`, t); refreshRider(); }));
+      el.querySelectorAll("[data-rej]").forEach((b) => (b.onclick = async () => { b.disabled = true; await api("POST", `/api/riders/${id}/offers/${b.dataset.rej}/reject`, t); refreshRider(); }));
+    });
+  offers.forEach((f) => { const x = $("riderOffers").querySelector(`[data-exp="${f.offer_id}"]`); if (x) x.textContent = f.expires_in_seconds; });
+  const act = d.active_orders || [];
+  render($("riderActive"), act.map((o) => `<div class="item"><div><span class="chip ${o.status}">${o.status}</span> <code>${o.id.slice(0, 8)}</code>${o.batch_id ? " · batched" : ""}<div class="muted">ETA <span data-eta="${o.id}"></span></div></div><div>${o.status === "READY" ? `<button class="b sm" data-o="${o.id}" data-s="PICKED_UP">Picked up</button>` : `<button class="b sm" data-o="${o.id}" data-s="DELIVERED">Delivered</button>`}</div></div>`).join("") || "<div class='muted'>No active orders.</div>",
+    (el) => el.querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => { b.disabled = true; await api("POST", `/api/orders/${b.dataset.o}/status`, t, { status: b.dataset.s }); refreshRider(); })));
+  act.forEach((o) => { const x = $("riderActive").querySelector(`[data-eta="${o.id}"]`); if (x) x.textContent = o.eta?.eta_seconds != null ? Math.round(o.eta.eta_seconds / 60) + " min" : "—"; });
+}
+
+// ---------------------------------------------------------------- admin
+async function refreshAdmin() {
+  if (!S.admin) return;
+  const [integ, stats] = await Promise.all([api("GET", "/api/admin/integrity", S.admin, undefined, {}, true), api("GET", "/api/admin/stats", S.admin, undefined, {}, true)]);
+  if (integ.status === 401) { S.admin = null; save(); admState(); return; }
+  const i = integ.data || {};
+  $("integrity").innerHTML = `<span class="badge ${i.ok ? "ok" : "bad"}">${i.ok ? "OK: no double assignment, no rider over capacity" : "VIOLATION"}</span><table style="margin-top:6px">${Object.entries(i).filter(([k]) => k !== "ok").map(([k, v]) => `<tr><td>${k.replaceAll("_", " ")}</td><td><b>${v}</b></td></tr>`).join("")}</table>`;
+  const s = stats.data || {};
+  $("stats").innerHTML = `<table>
+    <tr><td>Orders</td><td>${Object.entries(s.orders_by_status || {}).map(([k, v]) => `<span class="chip ${k}">${k} ${v}</span>`).join(" ")}</td></tr>
+    <tr><td>Offers</td><td>${Object.entries(s.offers_by_status || {}).map(([k, v]) => `${k.toLowerCase()} ${v}`).join(" · ")}</td></tr>
+    <tr><td>Riders</td><td>${s.riders?.online ?? 0} online of ${s.riders?.total ?? 0} · load ${s.riders?.active_load ?? 0}/${s.riders?.capacity ?? 0}</td></tr>
+    <tr><td>Dispatch queue</td><td>${Object.entries(s.dispatch_queue || {}).map(([k, v]) => `${k} ${v}`).join(" · ")}</td></tr>
+    <tr><td>Live SSE clients</td><td>${s.realtime?.clients ?? 0}</td></tr></table>`;
+}
+async function refreshDelays() {
+  if (!S.admin) return;
+  const r = await api("GET", "/api/admin/delays?limit=50", S.admin, undefined, {}, true);
+  const d = r.data || {};
+  const rows = (d.orders || []).slice(0, 15);
+  $("delays").innerHTML = rows.length
+    ? `<div>${Object.entries(d.summary).map(([k, v]) => `<span class="badge warn">${k} ${v}</span>`).join(" ")}</div><table style="margin-top:6px"><tr><th>Order</th><th>Status</th><th>Late</th><th>Reason</th></tr>${rows.map((o) => `<tr><td><code>${o.order_id.slice(0, 8)}</code></td><td><span class="chip ${o.status}">${o.status}</span></td><td>${o.minutes_late} min</td><td title="${esc(o.primary_reason_text)}">${o.primary_reason}</td></tr>`).join("")}</table>`
+    : "<span class='muted'>No late or at-risk orders.</span>";
+}
+async function refreshAdminMap() {
+  if (!S.admin || !$("mapAll").checked) return;
+  const r = await api("GET", "/api/admin/riders", S.admin, undefined, {}, true);
+  if (r.status === 200) drawRiders(r.data.riders.map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, load: x.active_load, capacity: x.capacity })));
+}
+
+// ---------------------------------------------------------------- loops
+function refreshTab() {
+  if (tab === "customer") refreshCustomer();
+  if (tab === "restaurant") refreshRestaurant();
+  if (tab === "rider") refreshRider();
+  if (tab === "admin") { refreshAdmin(); refreshDelays(); }
+}
+fillSelects(); drawPlaces(); admState(); health();
+if (S.orderId && S.world) selectOrder(S.orderId);
+setInterval(health, 10000);
+setInterval(fleetTick, FLEET_MS);
+setInterval(refreshTab, 3000);
+setInterval(refreshAdminMap, 3000);
+setInterval(() => tab === "admin" && refreshDelays(), 10000);
+log("console ready — start on the Setup tab", "v");
+</script>
+</body>
+</html>
