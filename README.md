@@ -4,6 +4,7 @@ This backend takes food orders, sends each ready order to the nearest free rider
 
 * **Stack:** Node 22 + TypeScript, Fastify, PostgreSQL (source of truth), Redis (GEO location store, pub/sub, BullMQ queue), AI support on Gemini, Claude or OpenRouter.
 * **Docs:** OpenAPI at **`/docs`** (Swagger UI) and `/openapi.json`. A browser test console is at **`/`** and a customer tracking page at `/track.html`.
+* **How it is designed:** see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 * **How to test, step by step:** see **[TESTING.md](TESTING.md)**.
 * **Verified locally:** 44 automated tests pass. The bundled simulator ran 100 riders and 300 orders in 2 minutes and finished with **0 double assignments and 0 riders over capacity**. See [Results](#results).
 
@@ -11,7 +12,7 @@ This backend takes food orders, sends each ready order to the nearest free rider
 
 ## 1. Architecture
 
-There is one deployable with clear modules. The same binary runs as `api`, `worker` or `all` (`PROCESS_ROLE`).
+There is one deployable with clear modules. The same binary runs as `api`, `worker` or `all` (`PROCESS_ROLE`). The full design (data model, Redis keys, flows, failure handling) is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR
@@ -25,7 +26,7 @@ flowchart LR
     API[HTTP API<br/>auth, validation, state machine]
     W[Dispatch worker<br/>BullMQ consumer + sweepers]
     GW[Realtime gateway<br/>SSE fan-out]
-    AI[Support assistant<br/>Claude + tools]
+    AI[Support assistant<br/>LLM + tools]
   end
   API -- enqueue dispatch --> Q[(Redis: BullMQ)]
   Q --> W
@@ -45,7 +46,7 @@ flowchart LR
 | Dispatch | `src/modules/dispatch` | Queue, worker, matching, offers, timeouts, batching, surge |
 | Tracking | `src/modules/tracking` | Redis pub/sub gateway, SSE, ETA |
 | Payments | `src/modules/payments` | HMAC verification, replay protection, idempotent processing |
-| Support | `src/modules/support` | Claude tool-calling assistant, delay classifier |
+| Support | `src/modules/support` | Tool-calling AI assistant (Gemini, Claude, OpenRouter), delay classifier |
 | Admin / Eval | `src/modules/admin`, `src/modules/eval` | Stats, integrity check, delay dashboard, test hooks |
 
 Every error uses one format:
